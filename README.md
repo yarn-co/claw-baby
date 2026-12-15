@@ -17,7 +17,8 @@ them (Enter = yes, `n` = skip, `q` = stop):
 
 1. Copies this starter into `~/.openclaw/workspace`
 2. Asks your name, your agent's name and a starting personality
-3. Starts a local git history with the secrets hook on (if git is installed)
+3. Starts a local git history with the secrets hook on. A brand-new Mac has no
+   git yet, so there this step runs right after step 4, which brings it
 4. Installs OpenClaw with the official installer from openclaw.ai
 5. Runs OpenClaw's normal setup wizard: connect a model, then a chat app
 6. Turns on OpenClaw's `coding-agent` skill, which ships switched off and shows

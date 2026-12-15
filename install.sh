@@ -24,6 +24,7 @@ main() {
   local REPO="yarn-co/claw-baby"
   local TARBALL="${CLAW_TARBALL:-https://github.com/$REPO/archive/refs/heads/main.tar.gz}"
   local WS="${CLAW_WORKSPACE:-$HOME/.openclaw/workspace}"
+  local ORIG_PATH="$PATH"
   local bold="" dim="" off=""
   if [ -t 1 ]; then bold=$'\033[1m'; dim=$'\033[2m'; off=$'\033[0m'; fi
   say()  { printf '%s\n' "$*"; }
@@ -184,18 +185,14 @@ A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vi
   # so check for the developer tools before touching it.
   step "Git history and secrets hook"
   say "  ${dim}A local git history for the workspace, plus a hook that blocks commits containing API keys.${off}"
-  local have_git=0
-  if command -v git >/dev/null 2>&1; then
-    if [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then have_git=1; fi
-  fi
-  if [ "$SKIP_GIT" = 1 ]; then
-    say "  ${dim}skipped (--skip-git)${off}"
-  elif [ ! -d "$WS" ]; then
-    say "  ${dim}no workspace folder yet, nothing to do${off}"
-  elif [ "$have_git" != 1 ]; then
-    say "  git isn't installed yet, so this step is skipped. Later:"
-    say "    cd $WS && git init && git config core.hooksPath scripts/git-hooks"
-  elif confirm "Set up git and the secrets hook?"; then
+  local have_git=0 git_deferred=0
+  check_git() {
+    have_git=0
+    if command -v git >/dev/null 2>&1; then
+      if [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then have_git=1; fi
+    fi
+  }
+  setup_git() {
     if [ ! -d "$WS/.git" ]; then
       git -C "$WS" init -q -b main 2>/dev/null || git -C "$WS" init -q
       say "  started a fresh local git history (keep any remote PRIVATE)"
@@ -204,6 +201,19 @@ A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vi
       git -C "$WS" config core.hooksPath scripts/git-hooks
       say "  secrets pre-commit hook is on"
     fi
+  }
+  check_git
+  if [ "$SKIP_GIT" = 1 ]; then
+    say "  ${dim}skipped (--skip-git)${off}"
+  elif [ ! -d "$WS" ]; then
+    say "  ${dim}no workspace folder yet, nothing to do${off}"
+  elif [ "$have_git" != 1 ]; then
+    # A brand-new Mac has no git until Apple's developer tools are installed,
+    # and the OpenClaw install below usually brings them. Try again after it.
+    git_deferred=1
+    say "  git isn't installed yet. The OpenClaw install usually brings it, so this step comes back after that."
+  elif confirm "Set up git and the secrets hook?"; then
+    setup_git
   fi
 
   # --- 4. OpenClaw itself --------------------------------------------------------
@@ -251,6 +261,19 @@ A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vi
         || say "  The OpenClaw installer stopped early. Re-run it with:
     curl -fsSL https://openclaw.ai/install.sh | bash"
       claw="$(find_openclaw || true)"; fix_path
+    fi
+  fi
+
+  # --- 4b. git again, if it only just arrived ------------------------------------
+  if [ "$git_deferred" = 1 ]; then
+    check_git
+    step "Git history and secrets hook"
+    if [ "$have_git" = 1 ]; then
+      say "  ${dim}git is installed now.${off}"
+      if confirm "Set up git and the secrets hook?"; then setup_git; fi
+    else
+      say "  git still isn't installed, so this step is skipped. Later:"
+      say "    cd $WS && git init && git config core.hooksPath scripts/git-hooks"
     fi
   fi
 
@@ -386,7 +409,9 @@ RITUAL
     say "    $n. Read docs/LESSONS.md. It is the short version of a year of mistakes."; n=$((n + 1))
     say "    $n. Add API keys with scripts/set_secret.sh NAME, never by pasting them in chat."
   fi
-  case ":$PATH:" in
+  # Compare with the PATH this script started with: fix_path only changed ours,
+  # not the Terminal window that ran it.
+  case ":$ORIG_PATH:" in
     *":$(dirname "${claw:-/usr/bin/x}"):"*) ;;
     *) [ -n "$claw" ] && say "
   Note: open a new Terminal window before typing 'openclaw' (or use $claw)." ;;
