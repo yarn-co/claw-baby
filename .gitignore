@@ -1,0 +1,45 @@
+# Sensitive files
+*.env
+!*.env.example
+*credentials*
+*token*
+*secret*
+!scripts/set_secret.sh
+*.key
+secrets/
+
+# Nested clones
+repos/
+
+# Runtime state, rewritten by the scripts on every run
+memory/health-state.json
+memory/whatsapp-watchdog-state.json
+memory/heartbeat-state.json
+openclaw-workspace-state.json
+
+# Scratch and backups
+tmp/
+*.tmp
+*.bak
+*.bak.*
+.venv/
+__pycache__/
+.DS_Store
+
+# Media and binaries: keep them out of git, they bloat every clone forever
+media/
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.heic
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.zip
+*.apk

@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Block any commit that would put a real credential into this repo.
+
+Why: rules alone did not hold. In the workspace this came from, a live API key
+and a keyring password had each been written into memory notes, docs and job
+logs and pushed to GitHub, two of them by a scheduled job that never loaded the
+"never paste a credential" rule. This hook does not rely on whoever wrote the file behaving:
+it checks what is actually being committed.
+
+Two checks on the ADDED lines of the staged diff:
+  1. Known values — every secret actually present on this box (openclaw.json
+     token fields, ~/.openclaw/.env, the gateway service-env, ~/.zshenv exports,
+     standalone token files). Catches a real secret no matter how it is written.
+  2. Shapes — NAME=literal for password/token/key/secret vars, and common token
+     formats (sk-, xox*, ghp_, AKIA, Telegram bot tokens, long hex). Catches
+     secrets this box doesn't hold yet.
+
+Not treated as secrets: env vars whose name ends in USERNAME or _USER.
+
+On a hit it prints file:line and the secret's NAME, never its value, and exits 1.
+Emergency override: git commit --no-verify (don't).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+H = os.path.join(HOME, ".openclaw")
+
+
+def known_secrets():
+    """{value: name} for every secret we can find on this machine."""
+    found = {}
+
+    def add(v, name):
+        v = v.strip().strip("'\"")
+        if len(v) < 8 or v.startswith(("$", "<", "/")) or "/" in v:
+            return
+        # A short all-letter value is an ordinary word, not something a value
+        # match can guard: one of our passwords was also a word that appears
+        # in normal paths, so matching it blocked a commit
+        # that merely said where a key lives. Those values are left to the
+        # NAME=literal shape check instead. Rotating to a long random secret
+        # brings it back under the value check automatically.
+        if v.isalpha() and len(v) < 16:
+            return
+        found[v] = name
+
+    try:
+        cfg = json.load(open(os.path.join(H, "openclaw.json")))
+        key_re = re.compile(r"(token|secret|password|passphrase|api[_-]?key|apikey)", re.I)
+
+        def walk(o, path=""):
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    p = f"{path}.{k}" if path else k
+                    if isinstance(v, str) and key_re.search(k):
+                        add(v, f"openclaw.json:{p}")
+                    walk(v, p)
+            elif isinstance(o, list):
+                for i, v in enumerate(o):
+                    walk(v, f"{path}[{i}]")
+        walk(cfg)
+    except Exception:
+        pass
+
+    env_files = [os.path.join(H, ".env"),
+                 os.path.join(H, "service-env/ai.openclaw.gateway.env"),
+                 os.path.join(HOME, ".zshenv")]
+    skip = {"HOME", "PATH", "TMPDIR", "SHELL", "USER", "LANG"}
+    # Account identifiers are not secrets: a *_USERNAME var is often just an
+    # email address, and matching it blocks any note that mentions that address.
+    # Names ending in USERNAME or _USER are skipped here.
+    # Passwords, tokens and security answers under any other name still match,
+    # including when one happens to share a value with a username.
+    not_secret = re.compile(r"(?:USERNAME|_USER)$")
+    for f in env_files:
+        try:
+            for line in open(f, errors="ignore"):
+                m = re.match(r"\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$", line.strip())
+                if (m and m.group(1) not in skip and not not_secret.search(m.group(1))
+                        and not m.group(1).startswith(("OPENCLAW_", "NODE_"))):
+                    add(m.group(2), f"{os.path.basename(f)}:{m.group(1)}")
+        except FileNotFoundError:
+            pass
+
+    for f in ("claude-oauth-token", "mac-control.token"):
+        try:
+            add(open(os.path.join(H, f)).read(), f)
+        except FileNotFoundError:
+            pass
+    return found
+
+
+_NOT_A_VALUE = r"(?![\"']?(?:[$<{~/.]|your|example|changeme|placeholder|xxx))"
+SHAPES = [
+    # Env-style NAME=literal (uppercase name, no spaces), the way a password
+    # leaks from a pasted command: "SOME_PASSWORD=<word> tool ...". Skips references
+    # ($VAR, <placeholder>, {template}), paths ("~/.spotify-token.json" says
+    # WHERE a secret lives, which is what we want written) and obvious
+    # placeholders ("your_gateway_token").
+    (re.compile(r"\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY)=" + _NOT_A_VALUE +
+                r"[\"']?[^\s\"'`,;)]{6,}"),
+     "credential assignment (NAME=literal)"),
+    # A quoted string literal assigned to a secret-named variable in code:
+    # CLIENT_SECRET = "402a...". Deliberately NOT `token = get_token()` — a
+    # function call or env lookup is how secrets SHOULD be read.
+    (re.compile(r"\b\w*(?:password|passwd|secret|token|api_?key)\w*\s*[=:]\s*[\"'][A-Za-z0-9_\-+/=.]{16,}[\"']", re.I),
+     "hardcoded secret literal"),
+    # A long hex blob right after a secret-ish word, as in notes:
+    # "Client secret: 402a8f...".
+    (re.compile(r"(?:secret|token|key|password)\W{1,4}[0-9a-f]{32,}\b", re.I), "hex secret in prose"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google API key"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), "sk- API key"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "GitHub token"),
+    (re.compile(r"\bAKIA[A-Z0-9]{12,}"), "AWS access key"),
+    (re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{30,}"), "Telegram bot token"),
+    (re.compile(r"\bBSA[A-Za-z0-9_-]{20,}"), "Brave API key"),
+]
+
+
+def main():
+    diff = subprocess.run(["git", "diff", "--cached", "-U0", "--no-color"],
+                          capture_output=True, text=True).stdout
+    secrets = known_secrets()
+    hits, cur, lineno = [], None, 0
+    for raw in diff.splitlines():
+        if raw.startswith("+++ "):
+            cur = raw[6:] if raw.startswith("+++ b/") else raw[4:]
+            continue
+        m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+        if m:
+            lineno = int(m.group(1))
+            continue
+        if raw.startswith("+") and not raw.startswith("+++"):
+            text = raw[1:]
+            for val, name in secrets.items():
+                if val in text:
+                    hits.append(f"{cur}:{lineno}: contains the live value of {name}")
+            for rx, label in SHAPES:
+                if rx.search(text):
+                    hits.append(f"{cur}:{lineno}: looks like a {label}")
+            lineno += 1
+    if hits:
+        print("\n✋ COMMIT BLOCKED — credential in staged changes:\n", file=sys.stderr)
+        for h in dict.fromkeys(hits):
+            print("   " + h, file=sys.stderr)
+        print("\n   Record WHERE a secret lives (e.g. ~/.openclaw/.env), never its value.\n"
+              "   Reference it as $NAME in commands. See AGENTS.md → Credentials.", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
