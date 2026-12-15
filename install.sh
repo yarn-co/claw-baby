@@ -14,6 +14,7 @@
 #   --skip-git          CLAW_SKIP_GIT=1        no git history or secrets hook
 #   --skip-openclaw     CLAW_SKIP_OPENCLAW=1   don't install OpenClaw
 #   --skip-onboard      CLAW_SKIP_ONBOARD=1    don't run OpenClaw's setup wizard
+#   --skip-coding-agent CLAW_SKIP_CODING_AGENT=1  leave the coding-agent skill off
 # Other environment:
 #   CLAW_WORKSPACE   target folder (default ~/.openclaw/workspace)
 #   CLAW_OWNER, CLAW_NAME, CLAW_VIBE (1-4)   answer the questions up front
@@ -30,6 +31,7 @@ main() {
 
   local YES="${CLAW_YES:-0}" SKIP_STARTER="${CLAW_SKIP_STARTER:-0}" SKIP_QUESTIONS="${CLAW_SKIP_QUESTIONS:-0}"
   local SKIP_GIT="${CLAW_SKIP_GIT:-0}" SKIP_OPENCLAW="${CLAW_SKIP_OPENCLAW:-0}" SKIP_ONBOARD="${CLAW_SKIP_ONBOARD:-0}"
+  local SKIP_CODING="${CLAW_SKIP_CODING_AGENT:-0}"
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes|-y)         YES=1 ;;
@@ -38,7 +40,8 @@ main() {
       --skip-git)       SKIP_GIT=1 ;;
       --skip-openclaw)  SKIP_OPENCLAW=1 ;;
       --skip-onboard)   SKIP_ONBOARD=1 ;;
-      --help|-h)        sed -n '2,20p' "$0" 2>/dev/null || say "See the comments at the top of install.sh"; exit 0 ;;
+      --skip-coding-agent) SKIP_CODING=1 ;;
+      --help|-h)        sed -n '2,21p' "$0" 2>/dev/null || say "See the comments at the top of install.sh"; exit 0 ;;
       *) say "Unknown option: $1 (try --help)"; exit 1 ;;
     esac
     shift
@@ -310,6 +313,42 @@ RITUAL
       "$claw" onboard < /dev/tty && onboarded=1 || say "  The wizard stopped early. Pick it up again with: openclaw onboard"
     else
       say "  Run it later with: openclaw onboard"
+    fi
+  fi
+
+  # --- 7. coding-agent skill --------------------------------------------------------
+  # OpenClaw ships its bundled coding-agent skill switched off (it is opt-in), so
+  # a new install shows it as "blocked" until this one config flag is set. It also
+  # needs one coding CLI (claude, codex or opencode) installed and signed in.
+  step "Coding-agent skill"
+  local ca_key="skills.entries.coding-agent.enabled" ca_cli="" b=""
+  for b in claude codex opencode; do
+    command -v "$b" >/dev/null 2>&1 && { ca_cli="$b"; break; }
+  done
+  if [ -z "$claw" ] || [ ! -f "$cfg" ]; then
+    say "  ${dim}OpenClaw isn't set up yet. Turn it on later with:${off}"
+    say "    openclaw config set $ca_key true"
+  elif [ "$("$claw" config get "$ca_key" 2>/dev/null | tail -1)" = "true" ]; then
+    say "  already on"
+  elif [ "$SKIP_CODING" = 1 ]; then
+    say "  ${dim}skipped (--skip-coding-agent). Turn it on later with: openclaw config set $ca_key true${off}"
+  else
+    say "  ${dim}Lets your agent hand big coding jobs to Claude Code, Codex or OpenCode. OpenClaw ships it off.${off}"
+    if confirm "Turn it on?"; then
+      if "$claw" config set "$ca_key" true >/dev/null 2>&1; then
+        say "  on"
+      else
+        say "  Couldn't set it. Try: openclaw config set $ca_key true"
+      fi
+    else
+      say "  Turn it on later with: openclaw config set $ca_key true"
+    fi
+  fi
+  if [ -n "$claw" ] && [ -f "$cfg" ]; then
+    if [ -n "$ca_cli" ]; then
+      say "  ${dim}coding CLI found: $ca_cli (make sure it is signed in)${off}"
+    else
+      say "  ${dim}It also needs a coding CLI. For Claude Code: npm install -g @anthropic-ai/claude-code, then run 'claude' once to sign in.${off}"
     fi
   fi
 

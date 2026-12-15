@@ -12,7 +12,7 @@ On a new Mac, paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash
 ```
 
-It walks through five steps, asks before each one, and lets you skip any of
+It walks through six steps, asks before each one, and lets you skip any of
 them (Enter = yes, `n` = skip, `q` = stop):
 
 1. Copies this starter into `~/.openclaw/workspace`
@@ -20,6 +20,9 @@ them (Enter = yes, `n` = skip, `q` = stop):
 3. Starts a local git history with the secrets hook on (if git is installed)
 4. Installs OpenClaw with the official installer from openclaw.ai
 5. Runs OpenClaw's normal setup wizard: connect a model, then a chat app
+6. Turns on OpenClaw's `coding-agent` skill, which ships switched off and shows
+   as "blocked" until it is enabled. It also needs a coding CLI (`claude`,
+   `codex` or `opencode`) installed and signed in
 
 It never overwrites an existing file and runs nothing as root.
 [Read the script](install.sh) first if you like. To skip steps up front:
@@ -29,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh |
 ```
 
 Flags: `--yes`, `--skip-starter`, `--skip-questions`, `--skip-git`,
-`--skip-openclaw`, `--skip-onboard`.
+`--skip-openclaw`, `--skip-onboard`, `--skip-coding-agent`.
 
 Then say hi to your agent. Its first chat runs OpenClaw's usual welcome (name,
 vibe, avatar, recommendations) and then the starter's own steps from

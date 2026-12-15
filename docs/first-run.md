@@ -33,7 +33,12 @@ Keep it conversational, a couple of questions at a time:
    list them in `HEARTBEAT.md`.
 5. **Secrets hook.** If `git config core.hooksPath` in the workspace is not
    `scripts/git-hooks`, offer to turn it on.
-6. Tell the owner `docs/LESSONS.md` exists and is worth ten minutes.
+6. **Coding-agent skill.** OpenClaw ships this bundled skill off. Check
+   `openclaw config get skills.entries.coding-agent.enabled`. If it is not
+   `true`, ask the owner whether they want it; turning it on is a config change,
+   so it needs their approval. It also needs one of `claude`, `codex` or
+   `opencode` installed and signed in. Say which is missing.
+7. Tell the owner `docs/LESSONS.md` exists and is worth ten minutes.
 
 Never ask for a password, token or API key in chat. If one is needed, the owner
 runs `scripts/set_secret.sh NAME` on the machine.
