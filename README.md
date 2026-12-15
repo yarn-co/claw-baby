@@ -4,26 +4,34 @@ A starting workspace for a personal [OpenClaw](https://github.com/openclaw/openc
 agent: the rule files, a neutral personality, and the ops scripts that kept one
 long-running agent alive on a Mac mini for most of a year.
 
-It is a workspace, not an installer. Install OpenClaw first
-(<https://docs.openclaw.ai>), then use this as the folder it works in.
-
 ## Quick start
 
+On a new Mac, paste this into Terminal:
+
 ```sh
-git clone https://github.com/yarn-co/claw-baby.git ~/.openclaw/workspace   # or copy the files into yours
-cd ~/.openclaw/workspace
+curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash
+```
+
+It downloads this starter into `~/.openclaw/workspace`, asks your name, your
+agent's name and a starting personality, then runs the official OpenClaw
+installer, which sets up Node and walks you through connecting a model and a
+chat app. It never overwrites an existing file and runs nothing as root.
+[Read the script](install.sh) first if you like.
+
+Once your agent answers, tell it: **"finish setting up from AGENTS.md"**. It
+will ask for your account IDs and fill in the remaining placeholders in
+`AGENTS.md`, `USER.md`, `SOUL.md` and `HEARTBEAT.md`.
+
+Prefer to do it by hand? Install OpenClaw from <https://docs.openclaw.ai>, then:
+
+```sh
+git clone https://github.com/yarn-co/claw-baby.git ~/.openclaw/workspace
+cd ~/.openclaw/workspace && rm -rf .git && git init
 git config core.hooksPath scripts/git-hooks     # turn on the secrets hook
 ```
 
-Then fill in the placeholders:
-
-1. `USER.md`: who the agent works for
-2. `AGENTS.md`: your account IDs, who else may give it orders, quiet hours
-3. `SOUL.md` and `IDENTITY.md`: give it a name and a voice
-4. `HEARTBEAT.md`: list the cron jobs you actually have
-
-Make the repo private before you start using it. Your agent will write notes
-about you into it every day.
+If you push your workspace anywhere, make that repo private. Your agent will
+write notes about you into it every day.
 
 ## What's here
 

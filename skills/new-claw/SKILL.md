@@ -32,8 +32,15 @@ Ask if it isn't clear:
 
 ## 2. Get OpenClaw running (cases A and C)
 
-Follow the current docs, don't work from memory: <https://docs.openclaw.ai>.
-The setup wizard is `openclaw onboard`. Stop here until the gateway answers and
+On a fresh Mac the whole of steps 2 and 3 is one line, which the owner pastes
+into Terminal themselves:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash
+```
+
+Otherwise follow the current docs, don't work from memory:
+<https://docs.openclaw.ai>. The setup wizard is `openclaw onboard`. Stop here until the gateway answers and
 one chat channel works.
 
 ## 3. Create the workspace
