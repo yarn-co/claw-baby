@@ -12,15 +12,29 @@ On a new Mac, paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash
 ```
 
-It downloads this starter into `~/.openclaw/workspace`, asks your name, your
-agent's name and a starting personality, then runs the official OpenClaw
-installer, which sets up Node and walks you through connecting a model and a
-chat app. It never overwrites an existing file and runs nothing as root.
-[Read the script](install.sh) first if you like.
+It walks through five steps, asks before each one, and lets you skip any of
+them (Enter = yes, `n` = skip, `q` = stop):
 
-Once your agent answers, tell it: **"finish setting up from AGENTS.md"**. It
-will ask for your account IDs and fill in the remaining placeholders in
-`AGENTS.md`, `USER.md`, `SOUL.md` and `HEARTBEAT.md`.
+1. Copies this starter into `~/.openclaw/workspace`
+2. Asks your name, your agent's name and a starting personality
+3. Starts a local git history with the secrets hook on (if git is installed)
+4. Installs OpenClaw with the official installer from openclaw.ai
+5. Runs OpenClaw's normal setup wizard: connect a model, then a chat app
+
+It never overwrites an existing file and runs nothing as root.
+[Read the script](install.sh) first if you like. To skip steps up front:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash -s -- --skip-git --skip-onboard
+```
+
+Flags: `--yes`, `--skip-starter`, `--skip-questions`, `--skip-git`,
+`--skip-openclaw`, `--skip-onboard`.
+
+Then say hi to your agent. Its first chat runs OpenClaw's usual welcome (name,
+vibe, avatar, recommendations) and then the starter's own steps from
+[docs/first-run.md](docs/first-run.md): your account IDs, who else may give it
+orders, quiet hours and the health-check jobs.
 
 Prefer to do it by hand? Install OpenClaw from <https://docs.openclaw.ai>, then:
 
@@ -29,6 +43,8 @@ git clone https://github.com/yarn-co/claw-baby.git ~/.openclaw/workspace
 cd ~/.openclaw/workspace && rm -rf .git && git init
 git config core.hooksPath scripts/git-hooks     # turn on the secrets hook
 ```
+
+Then ask your agent to "follow docs/first-run.md".
 
 If you push your workspace anywhere, make that repo private. Your agent will
 write notes about you into it every day.
@@ -42,6 +58,7 @@ write notes about you into it every day.
 | `USER.md`, `IDENTITY.md`, `MEMORY.md` | Templates |
 | `HEARTBEAT.md` | Checklist for the periodic heartbeat turn |
 | `docs/LESSONS.md` | What went wrong for us and what we changed |
+| `docs/first-run.md` | What the agent does in its first chat to finish the setup |
 | `docs/cron-jobs.md` | Scheduled jobs worth having, with example prompts |
 | `skills/new-claw/` | A skill your agent can follow to set up another workspace from this starter |
 

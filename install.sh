@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 # claw-baby installer: sets up an OpenClaw agent workspace from this starter,
-# asks a few questions, then hands off to the official OpenClaw installer.
+# then installs OpenClaw and runs its normal setup wizard.
 #
 #   curl -fsSL https://raw.githubusercontent.com/yarn-co/claw-baby/main/install.sh | bash
 #
-# Safe to re-run: it never overwrites a file that already exists.
-# Read it first if you like: it is short, and it runs nothing as root.
+# Every step asks first and can be skipped. It never overwrites a file that
+# already exists, runs nothing as root, and is safe to re-run.
 #
-# Optional environment:
+# Flags (pass them after `bash -s --`), or the matching environment variable:
+#   --yes               CLAW_YES=1             don't ask, do every step
+#   --skip-starter      CLAW_SKIP_STARTER=1    don't copy the starter files
+#   --skip-questions    CLAW_SKIP_QUESTIONS=1  don't ask name / personality
+#   --skip-git          CLAW_SKIP_GIT=1        no git history or secrets hook
+#   --skip-openclaw     CLAW_SKIP_OPENCLAW=1   don't install OpenClaw
+#   --skip-onboard      CLAW_SKIP_ONBOARD=1    don't run OpenClaw's setup wizard
+# Other environment:
 #   CLAW_WORKSPACE   target folder (default ~/.openclaw/workspace)
 #   CLAW_OWNER, CLAW_NAME, CLAW_VIBE (1-4)   answer the questions up front
-#   CLAW_SKIP_OPENCLAW=1   set up the workspace only
 set -euo pipefail
 
 main() {
@@ -21,6 +27,37 @@ main() {
   if [ -t 1 ]; then bold=$'\033[1m'; dim=$'\033[2m'; off=$'\033[0m'; fi
   say()  { printf '%s\n' "$*"; }
   step() { printf '\n%s==>%s %s\n' "$bold" "$off" "$*"; }
+
+  local YES="${CLAW_YES:-0}" SKIP_STARTER="${CLAW_SKIP_STARTER:-0}" SKIP_QUESTIONS="${CLAW_SKIP_QUESTIONS:-0}"
+  local SKIP_GIT="${CLAW_SKIP_GIT:-0}" SKIP_OPENCLAW="${CLAW_SKIP_OPENCLAW:-0}" SKIP_ONBOARD="${CLAW_SKIP_ONBOARD:-0}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes|-y)         YES=1 ;;
+      --skip-starter)   SKIP_STARTER=1 ;;
+      --skip-questions) SKIP_QUESTIONS=1 ;;
+      --skip-git)       SKIP_GIT=1 ;;
+      --skip-openclaw)  SKIP_OPENCLAW=1 ;;
+      --skip-onboard)   SKIP_ONBOARD=1 ;;
+      --help|-h)        sed -n '2,20p' "$0" 2>/dev/null || say "See the comments at the top of install.sh"; exit 0 ;;
+      *) say "Unknown option: $1 (try --help)"; exit 1 ;;
+    esac
+    shift
+  done
+  has_tty() { { [ -r /dev/tty ] && [ -w /dev/tty ] && : < /dev/tty; } 2>/dev/null; }
+  # confirm "Question"  -> 0 = do it, 1 = skip. Enter means yes. With --yes or
+  # no terminal it does not ask and answers yes.
+  confirm() {
+    local a=""
+    [ "$YES" = 1 ] && return 0
+    has_tty || return 0
+    printf '  %s [Y/n/q] ' "$1" > /dev/tty
+    IFS= read -r a < /dev/tty || a=""
+    case "$a" in
+      q|Q|quit) say "  Stopping here. Nothing else was changed."; exit 0 ;;
+      n|N|no|No|s|S|skip) say "  ${dim}skipped${off}"; return 1 ;;
+      *) return 0 ;;
+    esac
+  }
 
   cat <<'ART'
 
@@ -42,29 +79,34 @@ ART
   command -v curl >/dev/null || { say "curl is required."; exit 1; }
   command -v tar  >/dev/null || { say "tar is required."; exit 1; }
 
-  # --- 1. fetch the starter (no git needed) ---------------------------------
-  step "Fetching the starter"
-  local TMP; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  curl -fsSL "$TARBALL" | tar -xz -C "$TMP" --strip-components=1
-  [ -f "$TMP/AGENTS.md" ] || { say "Download looks wrong (no AGENTS.md). Nothing was changed."; exit 1; }
-
-  # --- 2. copy in, never overwriting ----------------------------------------
-  step "Setting up $WS"
-  mkdir -p "$WS"
-  local added=0 kept=0 f rel
-  while IFS= read -r -d '' f; do
-    rel="${f#"$TMP"/}"
-    case "$rel" in install.sh) continue ;; esac
-    if [ -e "$WS/$rel" ]; then
-      kept=$((kept + 1))
-    else
-      mkdir -p "$WS/$(dirname "$rel")"
-      cp -p "$f" "$WS/$rel"
-      added=$((added + 1))
-    fi
-  done < <(find "$TMP" -type f -print0)
-  say "  added $added files, left $kept existing files untouched"
-  local fresh=1; [ "$kept" -gt 3 ] && fresh=0
+  # --- 1. the starter files -------------------------------------------------
+  local fresh=0 did_starter=0 TMP=""
+  step "Starter files"
+  say "  ${dim}Rule files, a neutral personality and ops scripts, copied into $WS.${off}"
+  say "  ${dim}Existing files are never overwritten.${off}"
+  if [ "$SKIP_STARTER" = 1 ]; then
+    say "  ${dim}skipped (--skip-starter)${off}"
+  elif confirm "Copy the starter files?"; then
+    TMP="$(mktemp -d)"; trap "rm -rf '$TMP'" EXIT
+    curl -fsSL "$TARBALL" | tar -xz -C "$TMP" --strip-components=1
+    [ -f "$TMP/AGENTS.md" ] || { say "Download looks wrong (no AGENTS.md). Nothing was changed."; exit 1; }
+    mkdir -p "$WS"
+    local added=0 kept=0 f rel
+    while IFS= read -r -d '' f; do
+      rel="${f#"$TMP"/}"
+      case "$rel" in install.sh) continue ;; esac
+      if [ -e "$WS/$rel" ]; then
+        kept=$((kept + 1))
+      else
+        mkdir -p "$WS/$(dirname "$rel")"
+        cp -p "$f" "$WS/$rel"
+        added=$((added + 1))
+      fi
+    done < <(find "$TMP" -type f -print0)
+    say "  added $added files, left $kept existing files untouched"
+    did_starter=1
+    [ "$kept" -le 3 ] && fresh=1
+  fi
 
   # --- 3. a few questions (Enter skips any of them) --------------------------
   local owner="${CLAW_OWNER:-}" name="${CLAW_NAME:-}" vibe="${CLAW_VIBE:-}" tz=""
@@ -72,25 +114,31 @@ ART
   ask() { # ask VAR "prompt"
     local __v="$1" __a=""
     [ -n "${!__v}" ] && return 0
-    { [ -r /dev/tty ] && [ -w /dev/tty ]; } 2>/dev/null || return 0
-    printf '%s ' "$2" > /dev/tty 2>/dev/null || return 0
-    IFS= read -r __a < /dev/tty 2>/dev/null || true
+    [ "$YES" = 1 ] && return 0
+    has_tty || return 0
+    printf '%s ' "$2" > /dev/tty
+    IFS= read -r __a < /dev/tty || true
     printf -v "$__v" '%s' "$__a"
   }
-  if [ "$fresh" = 1 ]; then
+  if [ "$did_starter" != 1 ]; then
+    :
+  elif [ "$SKIP_QUESTIONS" = 1 ]; then
+    step "Questions"; say "  ${dim}skipped (--skip-questions)${off}"
+  elif [ "$fresh" = 1 ]; then
     step "Three quick questions (press Enter to skip any)"
     ask owner "  What's your name?"
     ask name  "  What should your agent be called?"
-    if [ -z "$vibe" ] && { [ -r /dev/tty ] && [ -w /dev/tty ]; } 2>/dev/null; then
+    if [ -z "$vibe" ] && [ "$YES" != 1 ] && has_tty; then
       printf '%s\n' "  Pick a starting personality:" \
         "    1) Straight shooter: plain, dry, to the point" \
         "    2) Ship's computer: calm, precise, a little formal" \
         "    3) Mad scientist: curious, excitable, loves a tangent" \
-        "    4) Noir detective: world-weary, observant, short sentences" > /dev/tty 2>/dev/null || true
+        "    4) Noir detective: world-weary, observant, short sentences" > /dev/tty
     fi
     ask vibe  "  Number [1]:"
   else
-    say "  This workspace already has files, so I'm skipping the questions."
+    step "Questions"
+    say "  ${dim}This workspace already had files, so I'm leaving its name and personality alone.${off}"
   fi
   # keep answers to one tidy line
   clean() { printf '%s' "$1" | tr -d '\r\n<>`$\\' | cut -c1-60; }
@@ -112,63 +160,183 @@ ART
     [ -n "$3" ] && [ -f "$1" ] || return 0
     FROM="$2" TO="$3" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$1"
   }
-  if [ "$fresh" = 1 ]; then
+  local answered=0
+  [ "$did_starter" = 1 ] && [ "$fresh" = 1 ] && [ "$SKIP_QUESTIONS" != 1 ] && answered=1
+  if [ "$answered" = 1 ]; then
     fill "$WS/USER.md" '<NAME>' "$owner"
     fill "$WS/USER.md" '<NICKNAME>' "$owner"
     fill "$WS/USER.md" '<TZ, e.g. America/Los_Angeles>' "$tz"
     fill "$WS/IDENTITY.md" '<pick one>' "$name"
     fill "$WS/IDENTITY.md" '<sharp? warm? chaotic? calm?>' "$vibe_name"
-    fill "$WS/SOUL.md" 'Plain, warm and direct, like a sharp friend who happens to be good at this.' "$vibe_text"
     if [ "${vibe:-1}" != 1 ]; then
-      fill "$WS/SOUL.md" 'A little dry humor is welcome. Drop it the moment clarity matters more.' "Drop the act the moment clarity matters more."
+      FROM="Plain, warm and direct, like a sharp friend who happens to be good at this.
+A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vibe_text" \
+        perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$WS/SOUL.md"
     fi
     [ -n "$name" ] && fill "$WS/SOUL.md" "_You're a personal assistant with your own workspace" "_You're $name, a personal assistant with your own workspace"
   fi
 
-  # --- 4. git + secrets hook, only if git is really installed ----------------
+  # --- 3. git + secrets hook ---------------------------------------------------
   # On a new Mac /usr/bin/git is a stub that pops up an Xcode install dialog,
   # so check for the developer tools before touching it.
+  step "Git history and secrets hook"
+  say "  ${dim}A local git history for the workspace, plus a hook that blocks commits containing API keys.${off}"
   local have_git=0
   if command -v git >/dev/null 2>&1; then
     if [ "$(uname -s)" != Darwin ] || xcode-select -p >/dev/null 2>&1; then have_git=1; fi
   fi
-  if [ "$have_git" = 1 ]; then
+  if [ "$SKIP_GIT" = 1 ]; then
+    say "  ${dim}skipped (--skip-git)${off}"
+  elif [ ! -d "$WS" ]; then
+    say "  ${dim}no workspace folder yet, nothing to do${off}"
+  elif [ "$have_git" != 1 ]; then
+    say "  git isn't installed yet, so this step is skipped. Later:"
+    say "    cd $WS && git init && git config core.hooksPath scripts/git-hooks"
+  elif confirm "Set up git and the secrets hook?"; then
     if [ ! -d "$WS/.git" ]; then
       git -C "$WS" init -q -b main 2>/dev/null || git -C "$WS" init -q
       say "  started a fresh local git history (keep any remote PRIVATE)"
     fi
-    git -C "$WS" config core.hooksPath scripts/git-hooks
-    say "  secrets pre-commit hook is on"
-  else
-    say "  git isn't installed yet, so no history or secrets hook. Later:"
-    say "    cd $WS && git init && git config core.hooksPath scripts/git-hooks"
+    if [ -f "$WS/scripts/git-hooks/pre-commit" ]; then
+      git -C "$WS" config core.hooksPath scripts/git-hooks
+      say "  secrets pre-commit hook is on"
+    fi
   fi
 
-  # --- 5. OpenClaw itself ----------------------------------------------------
-  if [ "${CLAW_SKIP_OPENCLAW:-0}" = 1 ]; then
-    step "Skipping the OpenClaw install (CLAW_SKIP_OPENCLAW=1)"
-  elif command -v openclaw >/dev/null 2>&1; then
-    step "OpenClaw is already installed ($(openclaw --version 2>/dev/null | head -1))"
-    say "  If it isn't set up yet, run: openclaw onboard"
+  # --- 4. OpenClaw itself --------------------------------------------------------
+  find_openclaw() {
+    local c
+    hash -r 2>/dev/null || true
+    if command -v openclaw >/dev/null 2>&1; then command -v openclaw; return 0; fi
+    for c in "$HOME/.local/bin/openclaw" /opt/homebrew/bin/openclaw /usr/local/bin/openclaw \
+             "$HOME/.npm-global/bin/openclaw" "$HOME/.openclaw/bin/openclaw"; do
+      [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+    done
+    if command -v npm >/dev/null 2>&1; then
+      c="$(npm prefix -g 2>/dev/null)/bin/openclaw"
+      [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+    fi
+    return 1
+  }
+  local claw=""; claw="$(find_openclaw || true)"
+  step "OpenClaw"
+  if [ -n "$claw" ]; then
+    say "  already installed ($("$claw" --version 2>/dev/null | head -1))"
+  elif [ "$SKIP_OPENCLAW" = 1 ]; then
+    say "  ${dim}skipped (--skip-openclaw)${off}"
   else
-    step "Installing OpenClaw with the official installer (openclaw.ai/install.sh)"
-    say "  ${dim}It installs Node if needed, then walks you through connecting a model and a chat app.${off}"
-    say "  ${dim}It keeps the workspace files you just got.${off}"
-    curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh | bash \
-      || say "  The OpenClaw installer stopped early. Your workspace is fine; re-run that step with:
+    say "  ${dim}Runs the official installer from openclaw.ai. It installs Node if needed.${off}"
+    if confirm "Install OpenClaw?"; then
+      # --no-onboard: the setup wizard is the next step here, so it can be
+      # skipped on its own and so the first-run guide is in place before it.
+      curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh | bash -s -- --no-onboard \
+        || say "  The OpenClaw installer stopped early. Re-run it with:
     curl -fsSL https://openclaw.ai/install.sh | bash"
+      claw="$(find_openclaw || true)"
+    fi
   fi
 
-  # --- done -------------------------------------------------------------------
+  # --- 5. first-run guide ----------------------------------------------------------
+  # A bare OpenClaw install greets a brand-new workspace with a first-chat ritual
+  # (name, vibe, avatar) from its BOOTSTRAP.md. It skips that when the workspace
+  # already has files, which the starter just added. So put the ritual back:
+  # OpenClaw's own BOOTSTRAP.md text for the installed version, plus the
+  # claw-baby steps from docs/first-run.md.
+  if [ "$did_starter" = 1 ] && [ "$fresh" = 1 ] && [ ! -e "$WS/BOOTSTRAP.md" ] && [ -f "$WS/docs/first-run.md" ]; then
+    local tpl="" real="" d=""
+    if [ -n "$claw" ]; then
+      real="$(perl -MCwd=abs_path -e 'print abs_path($ARGV[0]) // ""' "$claw" 2>/dev/null || true)"
+      d="$(dirname "${real:-$claw}")"
+      while [ -n "$d" ] && [ "$d" != "/" ]; do
+        for tpl in "$d/docs/reference/templates/BOOTSTRAP.md" "$d/lib/node_modules/openclaw/docs/reference/templates/BOOTSTRAP.md"; do
+          [ -f "$tpl" ] && break 2
+          tpl=""
+        done
+        d="$(dirname "$d")"
+      done
+    fi
+    if [ -z "$tpl" ]; then
+      for d in "$(command -v npm >/dev/null 2>&1 && npm root -g 2>/dev/null || true)" \
+               /opt/homebrew/lib/node_modules /usr/local/lib/node_modules "$HOME/.local/lib/node_modules"; do
+        [ -n "$d" ] && [ -f "$d/openclaw/docs/reference/templates/BOOTSTRAP.md" ] \
+          && { tpl="$d/openclaw/docs/reference/templates/BOOTSTRAP.md"; break; }
+      done
+    fi
+    {
+      if [ -n "$tpl" ] && [ -f "$tpl" ]; then
+        # drop the docs front matter (first ---...--- block)
+        awk 'NR==1 && $0=="---" {fm=1; next} fm==1 { if ($0=="---") fm=0; next } {print}' "$tpl"
+      else
+        cat <<'RITUAL'
+# BOOTSTRAP.md - First Run
+
+_You just woke up. Keep this first conversation short._
+
+The user's request always comes first. If the first message asks for real
+work, do it and reply with the result; save this for afterwards.
+
+1. Introduce yourself as the user's new assistant and settle what they want
+   to call you.
+2. Agree a one-line vibe and a signature emoji.
+3. If you can generate images, offer a few avatar options; otherwise skip it.
+4. Write the result to IDENTITY.md, USER.md and the top of SOUL.md.
+RITUAL
+      fi
+      printf '\n---\n\n'
+      cat "$WS/docs/first-run.md"
+    } > "$WS/BOOTSTRAP.md"
+    say ""
+    say "  first-chat guide written to BOOTSTRAP.md${tpl:+ (OpenClaw's own, plus the starter's steps)}"
+  fi
+
+  # --- 6. OpenClaw's setup wizard --------------------------------------------------
+  step "OpenClaw setup wizard"
+  local cfg="" onboarded=0
+  if [ -n "$claw" ]; then
+    cfg="$("$claw" config file 2>/dev/null | tail -1 || true)"
+    [ -n "$cfg" ] || cfg="$HOME/.openclaw/openclaw.json"
+  fi
+  if [ -z "$claw" ]; then
+    say "  ${dim}OpenClaw isn't installed, so there is nothing to set up yet.${off}"
+  elif [ -f "$cfg" ]; then
+    say "  already set up ($cfg). To redo it: openclaw onboard"; onboarded=1
+  elif [ "$SKIP_ONBOARD" = 1 ]; then
+    say "  ${dim}skipped (--skip-onboard). Run it later with: openclaw onboard${off}"
+  elif ! has_tty; then
+    say "  No terminal to ask questions in. Run it yourself: openclaw onboard"
+  else
+    say "  ${dim}The same wizard a plain OpenClaw install runs: connect a model, then a chat app.${off}"
+    if confirm "Run it now?"; then
+      "$claw" onboard < /dev/tty && onboarded=1 || say "  The wizard stopped early. Pick it up again with: openclaw onboard"
+    else
+      say "  Run it later with: openclaw onboard"
+    fi
+  fi
+
+  # --- done -----------------------------------------------------------------------
   step "Done${name:+. Say hello to $name}"
-  cat <<NEXT
-  Workspace:  $WS
-  Next:
-    1. Message your agent and ask it to "finish setting up from AGENTS.md".
-       It will ask for your account IDs and fill in the remaining <PLACEHOLDERS>.
-    2. Read docs/LESSONS.md. It is the short version of a year of mistakes.
-    3. Add API keys with scripts/set_secret.sh NAME, never by pasting them in chat.
-NEXT
+  [ -d "$WS" ] && say "  Workspace:  $WS"
+  local n=1
+  if [ -z "$claw" ] || [ "$onboarded" != 1 ] || [ "$did_starter" = 1 ]; then say "  Next:"; else say "  Nothing left to do."; fi
+  if [ -z "$claw" ]; then
+    say "    $n. Install OpenClaw:  curl -fsSL https://openclaw.ai/install.sh | bash"; n=$((n + 1))
+  elif [ "$onboarded" != 1 ]; then
+    say "    $n. Finish setup:  openclaw onboard"; n=$((n + 1))
+  fi
+  if [ -e "$WS/BOOTSTRAP.md" ]; then
+    say "    $n. Say hi to your agent. It will introduce itself and walk you through the rest."; n=$((n + 1))
+  elif [ "$did_starter" = 1 ]; then
+    say "    $n. Ask your agent to \"follow docs/first-run.md\" to fill in the remaining <PLACEHOLDERS>."; n=$((n + 1))
+  fi
+  if [ "$did_starter" = 1 ]; then
+    say "    $n. Read docs/LESSONS.md. It is the short version of a year of mistakes."; n=$((n + 1))
+    say "    $n. Add API keys with scripts/set_secret.sh NAME, never by pasting them in chat."
+  fi
+  case ":$PATH:" in
+    *":$(dirname "${claw:-/usr/bin/x}"):"*) ;;
+    *) [ -n "$claw" ] && say "
+  Note: open a new Terminal window before typing 'openclaw' (or use $claw)." ;;
+  esac
 }
 
 main "$@"

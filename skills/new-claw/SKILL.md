@@ -68,6 +68,8 @@ If the owner wants a remote, it must be a **private** repo.
 
 ## 4. Fill in the placeholders
 
+If the installer was used, `BOOTSTRAP.md` already holds these steps and the new
+agent runs them in its first chat; `docs/first-run.md` is the same list.
 Interview the owner; don't guess. `grep -rn "<[A-Z_]*>" *.md` lists what's left.
 
 1. `USER.md`: name, what to call them, timezone
