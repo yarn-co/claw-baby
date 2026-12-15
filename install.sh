@@ -221,7 +221,22 @@ A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vi
     fi
     return 1
   }
-  local claw=""; claw="$(find_openclaw || true)"
+  # A fresh install puts openclaw and node in a folder (often /opt/homebrew/bin)
+  # that this already-running shell doesn't have on PATH yet. openclaw starts
+  # through "env node", so without this the wizard dies with "node: No such file".
+  path_add() { case ":$PATH:" in *":$1:"*) ;; *) [ -d "$1" ] && PATH="$1:$PATH" ;; esac; }
+  fix_path() {
+    local d
+    [ -n "$claw" ] && path_add "$(dirname "$claw")"
+    if ! command -v node >/dev/null 2>&1; then
+      for d in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/.npm-global/bin" \
+               /opt/homebrew/opt/node/bin /opt/homebrew/opt/node@24/bin /opt/homebrew/opt/node@22/bin; do
+        [ -x "$d/node" ] && { path_add "$d"; break; }
+      done
+    fi
+    export PATH; hash -r 2>/dev/null || true
+  }
+  local claw=""; claw="$(find_openclaw || true)"; fix_path
   step "OpenClaw"
   if [ -n "$claw" ]; then
     say "  already installed ($("$claw" --version 2>/dev/null | head -1))"
@@ -235,7 +250,7 @@ A little dry humor is welcome. Drop it the moment clarity matters more." TO="$vi
       curl -fsSL --proto '=https' --tlsv1.2 https://openclaw.ai/install.sh | bash -s -- --no-onboard \
         || say "  The OpenClaw installer stopped early. Re-run it with:
     curl -fsSL https://openclaw.ai/install.sh | bash"
-      claw="$(find_openclaw || true)"
+      claw="$(find_openclaw || true)"; fix_path
     fi
   fi
 
