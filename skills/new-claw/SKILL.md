@@ -70,11 +70,12 @@ If the owner wants a remote, it must be a **private** repo.
 
 If the installer was used, `BOOTSTRAP.md` already holds these steps and the new
 agent runs them in its first chat; `docs/first-run.md` is the same list.
-Interview the owner; don't guess. `grep -rn "<[A-Z_]*>" *.md` lists what's left.
+Interview the owner; don't guess. `grep -rnE '<[A-Za-z][^<>]*>' *.md | grep -vE '<https?:'` lists what's left.
 
 1. `USER.md`: name, what to call them, timezone
 2. `AGENTS.md`: their account IDs on each channel (IDs, not display names),
-   any other authorized people and their limits, quiet hours
+   any other authorized people and their limits, quiet hours (the plain
+   sentence under `## Heartbeats`, not a config field)
 3. `IDENTITY.md` and `SOUL.md`: name and voice. Offer two or three directions
    and let them pick. Keep the length and banned-habits sections.
 4. `HEARTBEAT.md`: leave the cron list empty until step 5 is done

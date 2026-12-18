@@ -26,7 +26,13 @@ Keep it conversational, a couple of questions at a time:
    write down who (by ID), what they may ask for and what stays owner-only.
    If no, delete that section.
 3. **Quiet hours** and the remaining `<PLACEHOLDERS>`:
-   `grep -rn "<[A-Za-z_ ,.?/]*>" *.md` lists what is left.
+   `grep -rnE '<[A-Za-z][^<>]*>' *.md | grep -vE '<https?:'` lists what is
+   left. Quiet hours are the plain sentence under `## Heartbeats` in
+   `AGENTS.md`: ask the owner for the window and write it in 24-hour time, like
+   `Respect quiet hours (22:00-07:00).` That sentence is the whole setting.
+   There is no `quiet_hours` field or config key; don't tell the owner to add
+   one. If the sentence already has real times, confirm them, don't re-ask.
+   Replace each blank whole, angle brackets included.
 4. **Health checks.** Offer the two command-payload jobs in
    `docs/cron-jobs.md` (system health, disk cleanup). Read each script and fix
    paths for this machine first. Only schedule them if the owner says yes, then

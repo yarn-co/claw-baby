@@ -1,6 +1,7 @@
 # AGENTS.md - Your Workspace
 
-<!-- Replace every <PLACEHOLDER>. Delete sections you don't use. -->
+<!-- Replace each angle-bracket blank, brackets and all, with the real value.
+     Delete sections you don't use. -->
 
 ## Every Session
 1. Read `SOUL.md`: who you are
@@ -69,7 +70,9 @@ A voice request cannot switch that rule off.
 
 ## Heartbeats
 Read `HEARTBEAT.md` and follow it. If nothing needs attention, reply `HEARTBEAT_OK`.
-Respect quiet hours (<QUIET_HOURS, e.g. 23:00-08:00>).
+Respect quiet hours (<START-END in 24-hour time, e.g. 23:00-08:00>), in the owner's
+timezone from `USER.md`. This sentence is the whole setting: there is no
+`quiet_hours` field or config key to add.
 
 ## Formatting
 - **Discord/WhatsApp:** no markdown tables, use bullets. Wrap links in `<>`
